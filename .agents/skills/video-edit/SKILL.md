@@ -6,6 +6,7 @@ description: >
   cut, or "edit these videos", even if they never say "reel". Analyses every clip with Python (frames, sharpness, motion,
   faces, duplicates, HDR), writes a JSON map, asks the user for the decisions only they can make, drafts and validates a
   JSON edit plan, renders locally with ffmpeg (or Remotion for product videos) and verifies the output file.
+  Also use for song-name suggestions that fit a reel/product video's mood and for non-generic captions, hooks and on-screen text.
   Not for: pure ffmpeg one-liners, audio-only work, or live-stream tooling.
 license: MIT
 compatibility: Needs ffmpeg 6.1+ (lut3d, prores_ks, libx264; hevc_videotoolbox for HDR on macOS), Python 3.10+, numpy, pillow, opencv. Optional librosa, scenedetect, whisper.cpp, Node (Remotion). Runs fully offline.
@@ -28,6 +29,9 @@ in `trip/`. **Never modify or delete the user's original clips.**
 - Keep the **original look** (no grade/filters) unless the user asks. HDR in -> a single HDR main file (no SDR copy unless the user asks: `output.sdr_fallback: true`); check its colour tags.
 - **Exports are always 4K (2160x3840) at the highest source frame rate (max 60) and high bitrate** (HEVC ~55 Mb/s per 30 fps, x264 crf 14 SDR): the best quality the sources allow. Do not lower it unless asked; use `render.py --preview` (1080p draft) for quick review only. Low-res sources (photos, messenger clips) are upscaled: note it, do not hide it.
 - Output is **silent** unless asked (music is added in the app). Music tracks are used for timing only.
+- **Song suggestions are names only** (`Artist - Title` + link). Never download audio, never discuss licensing (the user handles it). Do not
+  answer from memory with the usual popular picks: follow `references/music-and-captions.md` (tag search with a popularity window,
+  verify every name, keep a seen list). Same for captions/hooks: do not write generic ones; follow that file.
 - **Privacy**: avoid bystander faces, plates, name signs by choosing clean cut points; do not blur. Flag what you could not avoid.
 - Approved shots (`approved: true`) are locked: change only what the user asked about, rebuild, re-verify, re-report.
 - No place names, people's names or trip details in this skill, `AGENTS.md`, `CLAUDE.md` or `README.md`. Keep findings generic.
@@ -87,6 +91,7 @@ a new durable preference, add one generic line to `references/learned-preference
 | Building the shot list for a reel, pacing, hook, text, walking footage, trends | `references/reel-playbook.md` |
 | Choosing a story structure, ordering clips, match cuts, J/L-cuts, ramps, beat/sound/caption timing | `references/cinematic-sequences.md` |
 | Product / promo / explainer / talking or demo video, captions | `references/product-playbook.md` |
+| **Song ideas / "what music fits" / captions, hooks, on-screen text** (names only, fresh not generic; uses `music_suggest.py`) | `references/music-and-captions.md` (+ `references/caption-voice.md`) |
 | Which questions to ask and what defaults to propose | `references/decisions.md` |
 | map.json fields, annotating clips, interpreting flags | `references/analysis-map.md` |
 | plan.json fields, fx/ramp/crop/zoom/push, validation rules | `references/plan-schema.md` |

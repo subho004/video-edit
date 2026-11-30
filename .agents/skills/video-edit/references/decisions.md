@@ -10,7 +10,7 @@ ask (non-interactive), pick the default, write it in `plan.json -> decisions` wi
 | Goal and platform? (reel, short, product teaser, demo, recap) | Instagram Reel, 9:16. Export master is always 4K (2160x3840) at the highest source fps; do not ask about resolution |
 | Target length? | 20-35 s for travel/montage; 10-20 s product teaser; 20-45 s demo |
 | Text on screen? One POV-style line, a hook for a product, or none | none for pure scenery; one short POV line if the user wants a hook. Never per-shot labels or CTAs unless asked |
-| Music? | Added later in the app: output stays silent. If the user supplies a track: use it for beat timing only |
+| Music? | Added later in the app: output stays silent. If the user supplies a track: use it for beat timing only. If they want ideas: offer song NAMES via `music-and-captions.md` |
 | Hero shot / how should it end? | Hero = best-scored candidate marked by you; end on a calm wide shot, never on someone turning to the camera |
 | Anything to avoid or must include? | Strangers' faces, plates, signs, specific shots |
 
