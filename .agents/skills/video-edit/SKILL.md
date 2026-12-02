@@ -74,6 +74,7 @@ Show the shot table (time | shot | source | why) and the left-out list. Ask for 
 ### 6. Render
 `$S/render.py <folder>/_work/plan.json` -> **4K** `<folder>/<Name>_Reel.mp4` (HDR when any source is HDR, else SDR) at the highest source fps (max 60). Optional `--preview` first: a fast 1080p draft `<Name>_Reel_preview.mp4` (HDR only) to check the cut. 4K cache is ~50 MB per second of footage in `_work/segments`; a 30 s reel takes a few minutes. Segments are cached; only changed shots re-render. `--only s3,s4` renders a subset for a quick test.
 Product videos: `type: "product"` renders the Remotion template (see `references/product-playbook.md`).
+Screen recordings (browser/desktop capture) -> polished demo: `$S/demo_stage.py <folder>/_work/demo_plan.json` (4K, `--q 0.5` for a 1080p draft). Plan format, camera/transition/motion-blur rules: `references/screen-demo-playbook.md`. Landscape output (3840x2160) is the default for desktop recordings; say so in the report.
 
 ### 7. Verify the output file  (not the plan)
 `$S/verify.py <folder>/_work/plan.json` -> tags of both files, duration, size/fps, silent audio, blank frames, and a contact sheet
@@ -96,6 +97,7 @@ a new durable preference, add one generic line to `references/learned-preference
 | map.json fields, annotating clips, interpreting flags | `references/analysis-map.md` |
 | plan.json fields, fx/ramp/crop/zoom/push, validation rules | `references/plan-schema.md` |
 | HDR/SDR/colour, LUTs, text in HDR, encode settings, ffmpeg build limits | `references/color-and-encode.md` |
+| **Screen recording -> product / SaaS demo** (virtual camera, zooms, pans, motion blur, transitions, stage look; `scripts/demo_stage.py`) | `references/screen-demo-playbook.md` |
 | Long clips, dark footage, HEIC/photos, privacy, triage tricks | `references/footage-handling.md` |
 | Something failed or looks wrong | `references/troubleshooting.md` |
 | Trend styles and how automatable each is | `references/styles.md` |
