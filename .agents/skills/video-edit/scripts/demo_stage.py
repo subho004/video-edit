@@ -5,6 +5,9 @@ Replicates what Screen Studio-style tools do, in plain Python (numpy + Pillow + 
   * crops the browser/OS chrome, floats the app window (rounded corners, shadow, rim light) on a dark gradient stage
   * a virtual camera: keyframes (focus point + zoom) -> cubic-bezier eased -> Gaussian-smoothed path (no velocity kinks)
   * synthetic motion blur: sub-frame accumulation over a 180-degree shutter, only on frames where the camera really moves
+  * ACTION-DRIVEN ZOOM: stay wide, punch in only on cursor moves / clicks (beats), follow the cursor, zoom back out
+    (cursor + click track from scripts/cursor_events.py; `beats: "auto"` or explicit source times)
+  * subtle subtitles (small text, soft pill, fades) per shot
   * transitions: dissolve (default, <= 0.3 s), push (whip with directional blur), dip-to-black
   * speed ramps per shot (typing / spinners at 3-6x), fade in / out, vignette, dither (no banding)
   * silent output, 24 fps by default (source fps), 4K by default; --q 0.5 gives a 1080p draft
@@ -98,6 +101,191 @@ def camera_path(keys, nsub, default_ease, smooth_s, fps, sub):
         out = np.stack([np.convolve(pad[:, c], k, mode='valid') for c in range(3)], 1)
     out[:, 2] = np.exp(out[:, 2])
     return out
+
+
+# ------------------------------------------------------------------ cursor track + click effects
+APP_W, APP_H = 1920, 908
+VIEW_W, VIEW_H = 2071.0, 1165.0       # app px visible at zoom 1 (stage scale); divide by zoom
+
+class Cursor:
+    """Cursor path, clicks and what each click DOES, from cursor_events.py output (8 fps frame differences, app pixels).
+    stop   = cursor arrives and rests >= 0.3 s after a real move (a click is about to happen)
+    effect = union of UI-change bursts in the next 0.9 s (small = button/menu/dialog, huge = page navigation)."""
+    def __init__(self, path):
+        rows = json.load(open(path))
+        self.rows = rows
+        pts = [(r['t'], r['cx'], r['cy']) for r in rows if r['n'] and r['n'] <= 60 and r['cx'] is not None]
+        self.t = np.array([p[0] for p in pts]); self.x = np.array([p[1] for p in pts], float); self.y = np.array([p[2] for p in pts], float)
+        self.bursts = [r for r in rows if r['n'] >= 100]
+        self.stops = []
+        for i in range(len(self.t) - 1):
+            if self.t[i + 1] - self.t[i] < 0.3: continue
+            j = np.searchsorted(self.t, self.t[i] - 1.0)
+            if np.hypot(self.x[i] - self.x[j], self.y[i] - self.y[j]) >= 60:
+                self.stops.append((float(self.t[i]) + 0.1, float(self.x[i]), float(self.y[i])))
+
+    def at(self, t):
+        if len(self.t) == 0: return 960.0, 454.0
+        return float(np.interp(t, self.t, self.x)), float(np.interp(t, self.t, self.y))
+
+    def moved_before(self, t, win=1.2, px=30):
+        m = (self.t >= t - win) & (self.t <= t)
+        if m.sum() < 2: return False
+        return float(np.hypot(self.x[m].max() - self.x[m].min(), self.y[m].max() - self.y[m].min())) >= px
+
+    def effect(self, t):
+        """(bbox or None, nav?) of the UI change caused by a click at source time t."""
+        rs = [r for r in self.bursts if t - 0.15 <= r['t'] <= t + 0.9 and r['bb']]
+        if not rs: return None, False
+        x0 = min(r['bb'][0] for r in rs); y0 = min(r['bb'][1] for r in rs)
+        x1 = max(r['bb'][2] for r in rs); y1 = max(r['bb'][3] for r in rs)
+        frac = (x1 - x0) * (y1 - y0) / float(APP_W * APP_H)
+        nav = frac > 0.5 or any(r['n'] >= 30000 for r in rs)
+        return [x0, y0, x1, y1], nav
+
+    def clicks(self, src, span):
+        """Click list in [src, src+span]: dicts t, x, y, box (effect bbox or None), nav."""
+        cand = [(t, x, y) for t, x, y in self.stops]
+        for r in self.bursts:                                  # clicks that followed motion but had no clean stop
+            if self.moved_before(r['t']) and r['n'] <= 30000 and all(abs(r['t'] - c[0]) > 1.0 for c in cand):
+                x, y = self.at(r['t']); cand.append((r['t'], x, y))
+        out = []
+        for t, x, y in sorted(cand):
+            if not (src <= t <= src + span): continue
+            if out and t - out[-1]['t'] < 0.7: continue
+            box, nav = self.effect(t)
+            out.append(dict(t=t, x=x, y=y, box=box, nav=nav))
+        return out
+
+HOME = (960.0, 454.0)
+
+def fit_target(c, zmin, zmax):
+    """Decide the framing from the click and its effect: small effect -> tight on both; dialog/panel -> frame the whole panel;
+    page navigation -> stay loose (the page change is the story)."""
+    x, y = c['x'], c['y']
+    px0, py0, px1, py1 = x - 110, y - 80, x + 110, y + 80
+    if c['box'] and not c['nav']:
+        bx0, by0, bx1, by1 = c['box']
+        px0, py0, px1, py1 = min(px0, bx0), min(py0, by0), max(px1, bx1), max(py1, by1)
+    elif not c['box']:
+        px0, py0, px1, py1 = x - 250, y - 150, x + 250, y + 150
+    w, h = px1 - px0, py1 - py0
+    z = min(VIEW_W / (w * 1.12 + 120), VIEW_H / (h * 1.12 + 100))
+    z = max(zmin, min(zmax, z))
+    if c['nav']: z = min(z, 1.35)
+    cx, cy = (px0 + px1) / 2, (py0 + py1) / 2
+    vw, vh = VIEW_W / z, VIEW_H / z
+    cx = min(max(cx, x - 0.33 * vw), x + 0.33 * vw)       # cursor always stays inside the middle of the frame
+    cy = min(max(cy, y - 0.33 * vh), y + 0.33 * vh)
+    return cx, cy, z
+
+def build_keys(shot, cur, fps, dfl):
+    """Wide by default. EVERY click gets a zoom: ease in (finishing at the click), watch the effect, follow the cursor only when it
+    leaves a dead zone, glide to the next click if close, then ease back out wide. Navigation clicks zoom out slowly (journey)."""
+    d = shot['d']; sp = shot.get('sp', 1.0); src = shot['src']
+    lead = shot.get('lead', dfl.get('beat_lead', 1.0))      # zoom-in duration, finishes at the click
+    hold = shot.get('hold', dfl.get('beat_hold', 1.3))      # seconds kept zoomed after the click (read the effect)
+    outd = shot.get('zout', dfl.get('beat_out', 1.4))       # zoom-out duration
+    zmin = shot.get('zmin', dfl.get('beat_zmin', 1.35)); zmax = shot.get('zmax', dfl.get('beat_zmax', 1.9))
+    dead = shot.get('dead', dfl.get('beat_dead', 0.18))     # cursor dead zone (fraction of the view) before the camera follows
+    z_home = shot.get('z0', 1.0)
+    beats = shot.get('beats', [])
+    clicks = []
+    if beats == 'auto' or shot.get('auto', False):
+        clicks = cur.clicks(src, d * sp)
+    manual = [b for b in (beats if isinstance(beats, list) else [])]
+    for b in manual:
+        t = b['at'] if isinstance(b, dict) else b
+        if isinstance(b, dict) and b.get('pos'):
+            clicks.append(dict(t=t, x=b['pos'][0], y=b['pos'][1], box=b.get('box'), nav=b.get('nav', False), pinned=True))
+        else:
+            x, y = cur.at(t); box, nav = cur.effect(t); clicks.append(dict(t=t, x=x, y=y, box=box, nav=nav))
+    clicks.sort(key=lambda c: c['t'])
+    cl = []
+    for c in clicks:
+        c['tb'] = (c['t'] - src) / sp
+        if c['tb'] < lead * 0.5 or c['tb'] > d - 0.3: continue
+        if cl and c['tb'] - cl[-1]['tb'] < 0.6: continue
+        c['cx'], c['cy'], c['z'] = fit_target(c, zmin, zmax)
+        c['h'] = 0.5 if c['nav'] else hold
+        cl.append(c)
+    shot['_beats_out'] = [(round(c['tb'], 2), round(c['z'], 2), 'nav' if c['nav'] else ('fx' if c['box'] else 'pt')) for c in cl]
+    keys = [[0.0, HOME[0], HOME[1], z_home]]
+    if not cl: return keys
+    groups = []
+    for c in cl:
+        if groups and (c['tb'] - lead * 0.6) - (groups[-1][-1]['tb'] + groups[-1][-1]['h']) < outd * 0.7 and not groups[-1][-1]['nav']:
+            groups[-1].append(c)
+        else:
+            groups.append([c])
+    def cursor_pos(t_out, c):
+        return (c['x'], c['y']) if c.get('pinned') else cur.at(src + t_out * sp)
+    for g in groups:
+        c0 = g[0]; ts = max(0.0, c0['tb'] - lead)
+        if keys[-1][0] < ts - 0.05: keys.append([ts, HOME[0], HOME[1], z_home])
+        keys.append([c0['tb'] - 0.1, c0['cx'], c0['cy'], c0['z'], 'soft'])
+        fx, fy, z = c0['cx'], c0['cy'], c0['z']
+        for i, c in enumerate(g):
+            if i > 0:
+                fx, fy, z = c['cx'], c['cy'], c['z']
+                keys.append([max(keys[-1][0] + 0.1, c['tb'] - 0.35), fx, fy, z, 'soft'])
+            end = c['tb'] + c['h']
+            if i + 1 < len(g): end = min(end, g[i + 1]['tb'] - 0.4)
+            t = max(keys[-1][0], c['tb']) + 0.35
+            while t < end:                                       # follow only when the cursor leaves the dead zone
+                x, y = cursor_pos(t, c); vw, vh = VIEW_W / z, VIEW_H / z
+                if abs(x - fx) > dead * vw: fx += (x - fx) - math.copysign(dead * vw, x - fx)
+                if abs(y - fy) > dead * vh: fy += (y - fy) - math.copysign(dead * vh, y - fy)
+                keys.append([t, fx, fy, z, 'linear']); t += 0.35
+        last = g[-1]; te = last['tb'] + last['h']
+        od = outd * (1.3 if last['nav'] else 1.0)
+        keys.append([max(keys[-1][0] + 0.1, te), fx, fy, z, 'linear'])
+        keys.append([te + od, HOME[0], HOME[1], z_home, 'soft'])
+    keys.sort(key=lambda k: k[0])
+    return keys
+
+# ------------------------------------------------------------------ subtitles
+FONT_CANDIDATES = ['/System/Library/Fonts/Helvetica.ttc', '/System/Library/Fonts/SFNS.ttf', '/Library/Fonts/Arial.ttf',
+                   '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf']
+
+class Subs:
+    """Small, soft-pill subtitles at the bottom centre; fade in/out 0.25 s. Screen-fixed (do not move with the camera)."""
+    def __init__(self, plan, ow, oh):
+        st = plan.get('subtitles', {})
+        from PIL import ImageFont
+        path = st.get('font') or next((f for f in FONT_CANDIDATES if os.path.exists(f)), None)
+        self.size = int(oh * st.get('size', 0.024))
+        self.font = ImageFont.truetype(path, self.size) if path else ImageFont.load_default()
+        self.ow, self.oh = ow, oh
+        self.y = int(oh * st.get('y', 0.945))
+        self.pill = st.get('pill', 105); self.fade = st.get('fade', 0.25); self.cache = {}
+
+    def layer(self, text):
+        if text in self.cache: return self.cache[text]
+        tmp = ImageDraw.Draw(Image.new('RGBA', (8, 8)))
+        l, t, r, b = tmp.textbbox((0, 0), text, font=self.font)
+        tw, th = r - l, b - t
+        padx, pady = int(self.size * 0.9), int(self.size * 0.5)
+        w, h = tw + 2 * padx, th + 2 * pady
+        lay = Image.new('RGBA', (w, h), (0, 0, 0, 0)); d = ImageDraw.Draw(lay)
+        d.rounded_rectangle([0, 0, w - 1, h - 1], radius=h // 2, fill=(6, 10, 16, self.pill))
+        d.text((padx - l, pady - t), text, font=self.font, fill=(236, 242, 247, 235))
+        self.cache[text] = lay
+        return lay
+
+    def apply(self, img, text, a):
+        """a = 0..1 opacity."""
+        if a <= 0.01: return img
+        lay = self.layer(text)
+        if a < 0.999:
+            lay = lay.copy(); alpha = lay.getchannel('A').point(lambda v: int(v * a)); lay.putalpha(alpha)
+        x = (self.ow - lay.width) // 2; y = self.y - lay.height // 2
+        out = img.convert('RGBA'); out.alpha_composite(lay, (x, y))
+        return out.convert('RGB')
+
+def sub_alpha(t, t0, t1, fade):
+    if t < t0 or t > t1: return 0.0
+    return min(1.0, (t - t0) / fade, (t1 - t) / fade)
 
 # ------------------------------------------------------------------ stage
 class Stage:
@@ -257,6 +445,7 @@ def main():
     ap.add_argument('--crf', default='14')
     ap.add_argument('--example', action='store_true')
     ap.add_argument('--no-blur', action='store_true')
+    ap.add_argument('--suggest', action='store_true', help='print the zoom beats the planner picked per shot, then exit')
     a = ap.parse_args()
     if a.example:
         print(json.dumps(EXAMPLE, indent=1)); return
@@ -272,6 +461,17 @@ def main():
     if a.only:
         shots = [shots[int(i)] for i in a.only.split(',')]
     st = Stage(plan, a.q)
+    cur = None
+    if plan.get('cursor'):
+        cp = plan['cursor'] if os.path.isabs(plan['cursor']) else os.path.normpath(os.path.join(base, plan['cursor']))
+        cur = Cursor(cp)
+    if a.suggest:
+        for si, shot in enumerate(shots):
+            if cur and 'keys' not in shot:
+                build_keys(shot, cur, fps, dfl)
+                print(si, shot.get('n', ''), 'clicks(out s, zoom, kind)=', shot['_beats_out'])
+        return
+    subs = Subs(plan, st.ow, st.oh) if any(('sub' in s_ or 'subs' in s_) for s_ in shots) else None
     out_path = a.out or (plan['out'] if os.path.isabs(plan['out']) else os.path.normpath(os.path.join(base, plan['out'])))
     enc = ['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{st.ow}x{st.oh}', '-r', str(fps), '-i', '-',
            '-vf', 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p', '-c:v', 'libx264', '-preset', 'medium', '-crf', a.crf,
@@ -290,15 +490,23 @@ def main():
         n = nvis + ov_next
         fin = round(shot.get('fadein', 0) * fps); fout = round(shot.get('fadeout', 0) * fps)
         ease = shot.get('ease', dfl.get('ease', 'inout'))
-        smooth = shot.get('smooth', dfl.get('smooth', 0.12))
+        smooth = shot.get('smooth', dfl.get('smooth', 0.30 if 'beats' in shot else 0.12))
         blur = 0.0 if a.no_blur else shot.get('blur', dfl.get('blur', 0.5))
+        if 'keys' not in shot:
+            if cur is None: raise SystemExit('shot without keys needs plan["cursor"] (run cursor_events.py)')
+            shot['keys'] = build_keys(shot, cur, fps, dfl)
         path = camera_path(shot['keys'], n * sub + sub, ease, smooth, fps, sub)
+        stexts = shot.get('subs') or ([[0.35, shot['d'] - 0.2, shot['sub']]] if shot.get('sub') else [])
         tail = []
         for i, img in read_frames(plan, shot, n, fps):
             c = i * sub + sub // 2
             f = st.blurred(img, path, i, sub, shutter, blur) if blur > 0 else st.frame(img, *path[c])
             if pending and i < len(pending):
                 f = transition(pend_kind, pending[i], f, (i + 1) / (len(pending) + 1), st.ow)
+            if subs and stexts:
+                for s0, s1, txt in stexts:
+                    al = sub_alpha(i / fps, s0, s1, subs.fade)
+                    if al > 0: f = subs.apply(f, txt, al)
             if fin and i < fin:
                 f = Image.blend(Image.new('RGB', f.size), f, EASES['inout']((i + 1) / fin))
             if i >= nvis:
