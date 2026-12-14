@@ -98,6 +98,8 @@ a new durable preference, add one generic line to `references/learned-preference
 | plan.json fields, fx/ramp/crop/zoom/push, validation rules | `references/plan-schema.md` |
 | HDR/SDR/colour, LUTs, text in HDR, encode settings, ffmpeg build limits | `references/color-and-encode.md` |
 | **Screen recording -> product / SaaS demo** (virtual camera, zooms, pans, motion blur, transitions, stage look; `scripts/demo_stage.py`) | `references/screen-demo-playbook.md` |
+| **Deck + spoken recording -> edited talk video** (slides full frame, circular speaker video, pause/take removal, audio clean-up, subtitles) | `references/presentation-video-playbook.md` |
+| **Profile headshots / portrait cut-out for a page** (AI image model on the user's frames, colours, pose, eyes, circle crop, transparent PNG; `headshot_gen.py`, `portrait_cutout.py`) | `references/headshot-playbook.md` |
 | Long clips, dark footage, HEIC/photos, privacy, triage tricks | `references/footage-handling.md` |
 | Something failed or looks wrong | `references/troubleshooting.md` |
 | Trend styles and how automatable each is | `references/styles.md` |
@@ -111,3 +113,7 @@ a new durable preference, add one generic line to `references/learned-preference
 - HEIC: converted with `sips` (macOS). Elsewhere convert first. WhatsApp-style exports are soft and carry a corner watermark: crop it.
 - This ffmpeg build may lack `zscale`, `drawtext`, `libx265`; the scripts avoid them (PIL text overlay, LUT tone-mapping).
 - Do not render into the footage folder under names the analyser would pick up as clips: analysers skip `*_Reel*` files.
+- A user-given output spec (e.g. 1080p talk video, subtitles) overrides the 4K default; state it in the report. Presentation and headshot work follow their own playbooks, not the reel flow.
+- Outside image models (`headshot_gen.py`): the key lives only in `.env`, is never printed, and the person's photos go to the model only because they asked; <= 3 parallel calls.
+- AI-edited faces drift: zoom on eyes, glasses, hair edges and hands before showing anything; hands/fingers in frame are the usual tell, so crop above them.
+- Test web changes at several widths after the entrance animations finish, and do not stop dev servers you did not start.

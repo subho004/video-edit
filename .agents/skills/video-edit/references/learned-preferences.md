@@ -12,3 +12,12 @@
 - Always export 4K at the highest source frame rate and best quality; previews are only for review.
 - Screen-recording demos: no captions unless asked; smooth eased camera moves, motion blur on moves, dissolves <= 0.3 s with at most one or two push transitions; keep personal emails/usernames out of frame by reframing, not blurring.
 - Also hand over a 1080p H.264 (high profile, yuv420p, faststart) copy next to the 4K master when the user wants it to play anywhere.
+- Talk videos: remove pauses, breaths, repeated takes and mistakes; keep the last full take; quality over speed, but report real progress numbers when asked for status.
+- Speaker circle: a bigger circle is fine, but never over slide content: shrink the slide instead. Offer a lighter and a stronger audio clean-up and a subtitled copy.
+- Headshots: the video makes the face look wider/darker; use a real profile photo as the face reference. Skin lightened in small steps toward the person's own tone, never pale or filtered.
+- Headshot backgrounds: blue family and dark purple with a wine-red edge glow were liked; warm beige/peach/orange were disliked ("reddish colours are bad" as a skin cast, red wanted only as an edge accent). Prefer colours echoing well-known brands (the platform's own blue).
+- Eyes must look straight into the lens and match; the user checks them zoomed (2nd/3rd candidate feedback was about gaze). Always run an eyes-only fix and re-zoom.
+- Body language: open and approachable (arms relaxed, no hands in frame, slight angle, warm smile); crossed/clasped hands are rejected as closed; cut at mid-chest above the elbows, never crop shoulders at the sides; face centred and shoulders balanced.
+- Photos must not look "AI generated": no extra fingers, no plastic skin, natural texture; say plainly when a result is still an AI edit and offer the real-photo route.
+- Web hero cut-outs: keep a transparent background and the old composition (head near the top), make it a little bigger on request, and verify at phone, tablet, laptop and wide-desktop widths.
+- Show an options set (3-6) and let the user pick; keep a `final/` folder with the chosen files and move earlier rounds to `previous/`.

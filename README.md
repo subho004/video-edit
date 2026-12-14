@@ -135,6 +135,8 @@ All scripts support `--help` and print JSON on stdout.
 | `render.py plan.json [--preview]` | 4K HDR reel or Remotion product video; `--preview` gives a 1080p draft |
 | `verify.py plan.json` | Check the rendered file(s) and write a contact sheet |
 | `beats.py`, `scenes.py`, `captions.py` | librosa beat grid, PySceneDetect cuts, whisper.cpp word captions |
+| `headshot_gen.py --prompt-file p.txt --ref a.jpg --out o.png` | Generate/edit portraits with an OpenRouter image model (key from `.env`, 2K, retries); see `references/headshot-playbook.md` |
+| `portrait_cutout.py in.png out.png` | Transparent-background portrait (Apple Vision mask + edge clean-up), macOS |
 | `music_suggest.py tags / similar / verify` | Fresh, verified song names (no audio) from ListenBrainz and MusicBrainz, with a popularity window and a ban list. No API key; see `references/music-and-captions.md` |
 
 ## 🗂 Project layout
